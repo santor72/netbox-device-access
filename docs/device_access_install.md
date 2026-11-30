@@ -7,7 +7,7 @@
 Соберите wheel из корня проекта и установите его в Python-окружение NetBox.
 
 ```sh
-uv build --wheel --out-dir dist work/src
+uv build --wheel --out-dir dist
 /opt/netbox/venv/bin/pip install dist/netbox_device_access-0.1.0-py3-none-any.whl
 ```
 
@@ -54,7 +54,7 @@ python manage.py collectstatic --no-input
 
 ## Проверка
 
-Запустите проверки в изолированном NetBox с PostgreSQL и Redis. Добавьте абсолютный путь к `work/tests` в `PYTHONPATH`, затем выполните следующие команды.
+Запустите проверки в изолированном NetBox с PostgreSQL и Redis. Добавьте абсолютный путь к `tests` в `PYTHONPATH`, затем выполните следующие команды.
 
 ```sh
 python manage.py check
@@ -66,7 +66,7 @@ python manage.py test device_access_netbox
 
 ```sh
 npm install --prefix /tmp/device-access-ui jsdom
-NODE_PATH=/tmp/device-access-ui/node_modules node --test work/tests/device_access_tab.cjs
+NODE_PATH=/tmp/device-access-ui/node_modules node --test tests/device_access_tab.cjs
 ```
 
 Версия рабочего NetBox по `/api/status/` — 4.6.5. После согласования контракта oltsnmp на тестовой OLT выполните шаги [сквозной приёмки](device_access_plan.md#6-сквозная-проверка-и-ввод-в-эксплуатацию) и запишите версию развёрнутого oltsnmp, фактическую зону и результаты сравнения с SNMP.

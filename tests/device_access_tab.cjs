@@ -4,7 +4,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { JSDOM } = require("jsdom");
 
-const plugin = path.join(__dirname, "../src/device_access");
+const plugin = path.join(__dirname, "../device_access");
 const script = fs.readFileSync(path.join(plugin, "static/device_access/device_tab.js"), "utf8");
 const template = fs.readFileSync(path.join(plugin, "templates/device_access/device_tab.html"), "utf8");
 const html = template
