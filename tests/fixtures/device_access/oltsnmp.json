@@ -31,6 +31,7 @@
     "headers": {"X-Observed-At": "2026-11-28T09:00:00Z"},
     "body": {
       "board": 2, "pon": 7, "onu_id": 2, "serial_number": "GPON1D94C76B",
+      "last_offline_at": "2026-10-16T16:11:55+03:00",
       "status": "Online", "last_offline": "2026-10-16 16:11:55",
       "offline_reason": "PowerOff", "olt_rx_power": "-24.12", "gpon_optical_distance": "115"
     }

@@ -14,7 +14,6 @@ class DeviceAccessConfig(PluginConfig):
     default_settings: ClassVar = {
         "oltsnmp_url": None,
         "oltsnmp_timeout": 10,
-        "olt_timezones": {},
     }
 
     def ready(self):

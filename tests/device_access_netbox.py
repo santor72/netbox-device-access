@@ -84,7 +84,6 @@ class DeviceAccessTest(TestCase):
                 "device_access": {
                     "oltsnmp_url": "http://example.test",
                     "oltsnmp_timeout": 2,
-                    "olt_timezones": {"192.0.2.9": "Europe/Moscow"},
                 }
             },
         )
@@ -178,7 +177,8 @@ class DeviceAccessTest(TestCase):
             FIXTURES["cpe"]["body"],
             status="new-state",
             offline_reason="Other",
-            last_offline="0000-00-00 00:00:00",
+            last_offline="2026-10-16 16:11:55",
+            last_offline_at=None,
             rx_power="0",
             onu_type="No Such Object available on this agent at this OID",
         )
@@ -194,7 +194,7 @@ class DeviceAccessTest(TestCase):
         self.assertIsNone(result["onu_rx_dbm"])
         self.fixture("cpe")
         result = self.api("cpe", ip="2001:db8::9", port=port, cpe_id="2").json()["cpe"]
-        self.assertIsNone(result["last_offline_at"])
+        self.assertEqual(result["last_offline_at"], "2026-10-16T16:11:55+03:00")
         self.transport.return_value.status_code = 404
         self.transport.return_value.json.return_value = {
             "detail": "ONU not found for port=..."

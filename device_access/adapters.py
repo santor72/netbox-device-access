@@ -4,7 +4,6 @@ from datetime import datetime
 from math import isfinite
 from typing import ClassVar, Protocol
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
@@ -222,18 +221,6 @@ class ZTEOltsnmp:
             timestamp,
         )
 
-    def _offline_at(self, raw, address):
-        zones = self.config.get("olt_timezones", {})
-        try:
-            zone = ZoneInfo(zones[address])
-            local = datetime.strptime(raw, "%Y-%m-%d %H:%M:%S")
-        except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
-            return None
-        first = local.replace(tzinfo=zone, fold=0)
-        if first.utcoffset() != local.replace(tzinfo=zone, fold=1).utcoffset():
-            return None
-        return first.isoformat()
-
     def get_cpe(self, device, port, cpe_id, refresh):
         self._validate_port(port)
         if not isinstance(cpe_id, str) or not ONU.fullmatch(cpe_id):
@@ -250,8 +237,9 @@ class ZTEOltsnmp:
             raw_date = body.get("last_offline")
             if raw_date is not None and not isinstance(raw_date, str):
                 raise TypeError("Invalid last offline value")
+            event_time = body.get("last_offline_at")
             cpe.update(
-                last_offline_at=self._offline_at(raw_date, device.address),
+                last_offline_at=observed(event_time) if event_time is not None else None,
                 last_offline_raw=raw_date,
                 last_offline_reason=(
                     "power_loss"
