@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netbox-device-access"
+version = "0.1.0"
+description = "NetBox plugin for on-demand port and CPE observation"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.31"]
+
+[tool.setuptools.packages.find]
+include = ["device_access*"]
+
+[tool.setuptools.package-data]
+device_access = ["templates/device_access/*.html", "static/device_access/*.js"]

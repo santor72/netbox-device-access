@@ -1,0 +1,14 @@
+{% extends 'generic/object.html' %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <dl class="mb-0">
+      <dt>Модель устройства</dt>
+      <dd>{{ object.device_type.manufacturer }} / {{ object.device_type }}</dd>
+      <dt>Адаптер</dt>
+      <dd>{{ object.get_adapter_display }}</dd>
+    </dl>
+  </div>
+</div>
+{% endblock %}

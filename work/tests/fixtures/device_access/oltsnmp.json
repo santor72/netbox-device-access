@@ -1,0 +1,40 @@
+{
+  "ports": {
+    "status": 200,
+    "body": {
+      "observed_at": "2026-11-28T12:34:56Z",
+      "ports": [
+        {"id": "gpon-olt_1/2/7", "name": "gpon-olt_1/2/7", "ifindex": 285344263},
+        {"id": "gpon-olt_1/2/8", "name": "gpon-olt_1/2/8"}
+      ]
+    }
+  },
+  "ports_empty": {
+    "status": 200,
+    "body": {"observed_at": "2026-11-28T12:34:56Z", "ports": []}
+  },
+  "cpes": {
+    "status": 200,
+    "headers": {"X-Observed-At": "2026-11-28T09:00:00Z"},
+    "body": [
+      {"board": 2, "pon": 7, "onu_id": 2, "serial_number": "GPON1D94C76B",
+       "onu_type": "", "status": "Online"}
+    ]
+  },
+  "cpes_empty": {
+    "status": 200,
+    "headers": {"X-Observed-At": "2026-11-28T09:00:00Z"},
+    "body": []
+  },
+  "cpe": {
+    "status": 200,
+    "headers": {"X-Observed-At": "2026-11-28T09:00:00Z"},
+    "body": {
+      "board": 2, "pon": 7, "onu_id": 2, "serial_number": "GPON1D94C76B",
+      "status": "Online", "last_offline": "2026-10-16 16:11:55",
+      "offline_reason": "PowerOff", "olt_rx_power": "-24.12", "gpon_optical_distance": "115"
+    }
+  },
+  "missing_cpe": {"status": 404, "body": {"detail": {"code": "cpe_not_found"}}},
+  "timeout": {"status": 504, "body": {"detail": "SNMP timeout"}}
+}

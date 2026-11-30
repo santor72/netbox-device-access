@@ -1,0 +1,52 @@
+{% extends 'dcim/device.html' %}
+{% load static %}
+
+{% block content %}
+<div id="device-access"
+     data-ports-url="{% url 'plugins:device_access:device_poll' object.pk 'ports' %}"
+     data-cpes-url="{% url 'plugins:device_access:device_poll' object.pk 'cpes' %}"
+     data-cpe-url="{% url 'plugins:device_access:device_poll' object.pk 'cpe' %}">
+  {% if configuration_error %}<div class="alert alert-warning">{{ configuration_error }}</div>{% endif %}
+  {% if not can_poll %}<div class="alert alert-info">Для опроса устройства требуется право poll.</div>{% endif %}
+  <div class="card mb-3">
+    <div class="card-body">
+      <label class="form-label" for="device-access-port">Порт</label>
+      <select class="form-select mb-2" id="device-access-port">
+        <option value="">Выберите порт</option>
+        {% for port in ports %}<option value="{{ port.id }}">{{ port.name }}</option>{% endfor %}
+      </select>
+      <p data-port-source>Источник: NetBox</p>
+      <p data-port-empty {% if ports or configuration_error %}hidden{% endif %}>Нет подходящих портов.</p>
+      {% if can_poll and not configuration_error %}
+        <button type="button" class="btn btn-outline-primary" data-refresh>Обновить порты</button>
+        <button type="button" class="btn btn-primary" data-list disabled>Получить CPE</button>
+      {% endif %}
+      <p class="mt-2 mb-0" data-ports-state role="status"></p>
+    </div>
+  </div>
+  {% if can_poll and not configuration_error %}
+    <div class="card mb-3" data-cpes-panel hidden>
+      <div class="card-header">CPE</div>
+      <div class="card-body">
+        <p data-cpes-state role="status"></p>
+        <div class="table-responsive">
+          <table class="table" data-cpes-table hidden>
+            <thead><tr><th>ID</th><th>Статус</th><th>Серийный номер</th><th>Тип</th><th>Модель</th><th>Вендор</th></tr></thead>
+            <tbody data-cpes-rows></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card" data-cpe-panel hidden>
+      <div class="card-header" data-cpe-title>Детали CPE</div>
+      <div class="card-body">
+        <p data-cpe-state role="status"></p>
+        <dl data-cpe-fields class="mb-0"></dl>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% if can_poll and not configuration_error %}
+  <script type="module" src="{% static 'device_access/device_tab.js' %}"></script>
+{% endif %}
+{% endblock %}
