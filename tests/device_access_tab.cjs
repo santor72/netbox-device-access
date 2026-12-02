@@ -89,6 +89,7 @@ test("selection changes discard late CPE lists and details", async () => {
         assert.equal(pending[0].url.searchParams.get("port"), "gpon-olt_1/2/7");
         choose("gpon-olt_1/2/8");
         assert.equal(pending[0].options.signal.aborted, true);
+        assert.equal(find("cpes-loading").classList.contains("d-none"), true);
         find("list").click();
         await pending[1].reply({ observed_at: timestamp, cpes: [] });
         await pending[0].reply({ observed_at: timestamp, cpes: [{ id: "99" }] });
@@ -106,6 +107,119 @@ test("selection changes discard late CPE lists and details", async () => {
         await pending[4].reply({ detail: "Ошибка oltsnmp" }, false);
         assert.equal(find("cpes-state").textContent, "Ошибка oltsnmp");
         assert.equal(find("cpes-table").hidden, true);
+    } finally {
+        dom.window.close();
+    }
+});
+
+test("clicking a CPE shows a summary under the row and full details in the side panel", async () => {
+    const { dom, find, choose, pending } = setup();
+    try {
+        choose("gpon-olt_1/2/7");
+        find("list").click();
+        assert.equal(find("cpes-loading").classList.contains("d-none"), false);
+        await pending[0].reply({
+            observed_at: timestamp,
+            cpes: Array.from({ length: 64 }, (_, index) => ({ id: String(index + 1) })),
+        });
+        assert.equal(find("cpes-loading").classList.contains("d-none"), true);
+        const button = find("cpes-rows").querySelectorAll("button")[8];
+        button.click();
+        assert.equal(pending[1].url.searchParams.get("cpe_id"), "9");
+        assert.equal(find("cpe-panel").classList.contains("show"), true);
+        assert.equal(find("cpe-refresh").disabled, true);
+        assert.equal(find("cpe-loading").classList.contains("d-none"), false);
+        assert.equal(find("cpe-panel").hidden, false);
+        assert.match(find("cpe-state").textContent, /Загрузка/);
+
+        await pending[1].reply({
+            observed_at: timestamp,
+            cpe: {
+                id: "9", status: "online", status_raw: "Online", serial_number: "ZTEGC1025054",
+                type: null, model: null, vendor: null, last_offline_at: null,
+                last_offline_raw: "2026-10-16 16:11:55", last_offline_reason: "unknown",
+                last_offline_reason_raw: "LOSi", distance_m: 2482, olt_rx_dbm: -26.271,
+                onu_rx_dbm: -24.68, onu_tx_dbm: null,
+            },
+        });
+
+        const summary = button.closest("tr").nextElementSibling;
+        assert.equal(summary.cells[0].colSpan, 6);
+        assert.match(summary.textContent, /online.*ZTEGC1025054.*-26\.271.*-24\.68/);
+        assert.doesNotMatch(summary.textContent, /2482/);
+        assert.equal(find("cpe-refresh").disabled, false);
+        assert.equal(find("cpe-loading").classList.contains("d-none"), true);
+        const values = Array.from(find("cpe-fields").querySelectorAll("dd"), (field) => field.textContent);
+        assert.equal(find("cpe-title").textContent, "CPE 9");
+        assert.match(find("cpe-state").textContent, new RegExp(timestamp));
+        assert.deepEqual(values, [
+            "online", "Online", "ZTEGC1025054", "—", "—", "—", "—", "2026-10-16 16:11:55",
+            "unknown", "LOSi", "2482", "-26.271", "-24.68", "—",
+        ]);
+    } finally {
+        dom.window.close();
+    }
+});
+
+test("reopening details uses the page cache and refresh updates both views", async () => {
+    const { dom, find, choose, pending } = setup();
+    try {
+        choose("gpon-olt_1/2/7");
+        find("list").click();
+        await pending[0].reply({ observed_at: timestamp, cpes: [{ id: "9" }, { id: "10" }] });
+        const [first, second] = find("cpes-rows").querySelectorAll("button");
+        first.click();
+        first.click();
+        assert.equal(pending.length, 2);
+        await pending[1].reply({ observed_at: timestamp, cpe: { status: "online" } });
+        assert.equal(find("cpe-close").textContent, "Закрыть");
+        find("cpe-close").click();
+        assert.equal(find("cpe-panel").hidden, true);
+        assert.match(first.closest("tr").nextElementSibling.textContent, /online/);
+
+        second.click();
+        await pending[2].reply({ observed_at: timestamp, cpe: { status: "offline" } });
+        first.click();
+        assert.equal(pending.length, 3);
+        assert.match(find("cpe-fields").textContent, /online/);
+
+        find("cpe-refresh").click();
+        assert.equal(pending[3].url.searchParams.get("cpe_id"), "9");
+        assert.equal(pending[3].url.searchParams.get("refresh"), "true");
+        assert.equal(find("cpe-loading").classList.contains("d-none"), false);
+        await pending[3].reply({ detail: "Таймаут" }, false);
+        assert.equal(find("cpe-loading").classList.contains("d-none"), true);
+        assert.match(find("cpe-state").textContent, /Таймаут/);
+        assert.match(find("cpe-fields").textContent, /online/);
+
+        find("cpe-refresh").click();
+        await pending[4].reply({ observed_at: timestamp, cpe: { status: "updated" } });
+        assert.match(first.closest("tr").nextElementSibling.textContent, /updated/);
+        assert.match(find("cpe-fields").textContent, /updated/);
+
+        find("list").click();
+        await pending[5].reply({ observed_at: timestamp, cpes: [{ id: "9" }] });
+        find("cpes-rows").querySelector("button").click();
+        assert.equal(pending.length, 6);
+        assert.match(find("cpe-fields").textContent, /updated/);
+    } finally {
+        dom.window.close();
+    }
+});
+
+test("CPE details with the same ID on different ports are cached separately", async () => {
+    const { dom, port, find, choose, pending } = setup();
+    try {
+        port.add(new dom.window.Option("8", "gpon-olt_1/2/8"));
+        for (const [index, portId] of ["gpon-olt_1/2/7", "gpon-olt_1/2/8"].entries()) {
+            choose(portId);
+            find("list").click();
+            await pending[index * 2].reply({ observed_at: timestamp, cpes: [{ id: "9" }] });
+            find("cpes-rows").querySelector("button").click();
+            assert.equal(pending[index * 2 + 1].url.searchParams.get("port"), portId);
+            await pending[index * 2 + 1].reply({ observed_at: timestamp, cpe: { serial_number: portId } });
+            assert.ok(find("cpe-fields").textContent.includes(portId));
+        }
     } finally {
         dom.window.close();
     }

@@ -4,10 +4,20 @@ const port = root.querySelector("select");
 const refresh = find("refresh");
 const list = find("list");
 const requests = new Map();
+const cpeCache = new Map();
+const cpePanel = find("cpe-panel");
+const cpeRefresh = find("cpe-refresh");
+const cpeClose = find("cpe-close");
+let selectedCpe = null;
+
+function showLoading(operation, loading) {
+    find(`${operation}-loading`)?.classList.toggle("d-none", !loading);
+}
 
 function cancel(operation) {
     requests.get(operation)?.abort();
     requests.delete(operation);
+    showLoading(operation, false);
 }
 
 function showState(operation, message, error = false) {
@@ -25,6 +35,7 @@ async function load(operation, url, params, apply) {
     const controller = new AbortController();
     requests.set(operation, controller);
     showState(operation, "Загрузка…");
+    showLoading(operation, true);
     try {
         const endpoint = new URL(url, window.location.href);
         endpoint.search = new URLSearchParams(params);
@@ -48,13 +59,25 @@ async function load(operation, url, params, apply) {
     } finally {
         if (requests.get(operation) === controller) {
             requests.delete(operation);
+            showLoading(operation, false);
         }
+    }
+}
+
+function closeDetail(restoreFocus = false) {
+    cpePanel.classList.remove("show");
+    cpePanel.hidden = true;
+    selectedCpe?.button.setAttribute("aria-expanded", "false");
+    if (restoreFocus) {
+        selectedCpe?.button.focus({ preventScroll: true });
     }
 }
 
 function clearDetail() {
     cancel("cpe");
-    find("cpe-panel").hidden = true;
+    closeDetail();
+    selectedCpe?.summary.remove();
+    selectedCpe = null;
     find("cpe-fields").replaceChildren();
 }
 
@@ -84,22 +107,81 @@ const details = {
     onu_tx_dbm: "Передача ONU, дБм",
 };
 
-function showDetail(id) {
-    clearDetail();
-    find("cpe-panel").hidden = false;
-    find("cpe-title").textContent = `CPE ${id}`;
-    load("cpe", root.dataset.cpeUrl, {port: port.value, cpe_id: id}, (result) => {
-        showState("cpe", source(result));
-        const fields = find("cpe-fields");
-        for (const [key, label] of Object.entries(details)) {
-            const name = document.createElement("dt");
-            name.textContent = label;
-            const value = document.createElement("dd");
-            value.textContent = result.cpe[key] ?? "—";
-            fields.append(name, value);
-        }
-    });
+const summaryKeys = ["status", "serial_number", "olt_rx_dbm", "onu_rx_dbm", "onu_tx_dbm"];
+
+function renderDetail(selection, result) {
+    selection.summaryCell.textContent = summaryKeys
+        .map((key) => `${details[key]}: ${result.cpe[key] ?? "—"}`)
+        .join(" · ");
+    showState("cpe", source(result));
+
+    const fields = find("cpe-fields");
+    fields.replaceChildren();
+    for (const [key, label] of Object.entries(details)) {
+        const name = document.createElement("dt");
+        name.textContent = label;
+        const value = document.createElement("dd");
+        value.textContent = result.cpe[key] ?? "—";
+        fields.append(name, value);
+    }
 }
+
+async function fetchDetail(selection, refreshCpe = false) {
+    cpeRefresh.disabled = true;
+    const params = {port: selection.port, cpe_id: selection.id};
+    if (refreshCpe) {
+        params.refresh = "true";
+    }
+    await load("cpe", root.dataset.cpeUrl, params, (result) => {
+        renderDetail(selection, result);
+        cpeCache.set(selection.key, result);
+    });
+    if (selectedCpe === selection) {
+        cpeRefresh.disabled = false;
+        if (!cpeCache.has(selection.key)) {
+            selection.summaryCell.textContent = find("cpe-state").textContent;
+        }
+    }
+}
+
+function showDetail(id, row, button) {
+    const key = JSON.stringify([port.value, id]);
+    if (selectedCpe?.key !== key) {
+        clearDetail();
+        const summary = document.createElement("tr");
+        const summaryCell = summary.insertCell();
+        summaryCell.colSpan = row.cells.length;
+        summaryCell.className = "text-body-secondary";
+        summaryCell.textContent = "Загрузка…";
+        row.after(summary);
+        selectedCpe = {id, port: port.value, key, button, summary, summaryCell};
+    }
+    button.setAttribute("aria-expanded", "true");
+
+    cpePanel.hidden = false;
+    cpePanel.classList.add("show");
+    find("cpe-title").textContent = `CPE ${id}`;
+    cpeClose.focus({ preventScroll: true });
+
+    if (requests.has("cpe")) {
+        return;
+    }
+    const cached = cpeCache.get(key);
+    if (cached) {
+        renderDetail(selectedCpe, cached);
+        cpeRefresh.disabled = false;
+    } else {
+        fetchDetail(selectedCpe);
+    }
+}
+
+cpeClose.addEventListener("click", () => closeDetail(true));
+cpePanel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        closeDetail(true);
+    }
+});
+cpeRefresh.addEventListener("click", () => fetchDetail(selectedCpe, true));
 
 port.addEventListener("change", clearList);
 
@@ -134,7 +216,9 @@ list.addEventListener("click", () => {
             button.type = "button";
             button.className = "btn btn-link p-0";
             button.textContent = item.id;
-            button.addEventListener("click", () => showDetail(item.id));
+            button.setAttribute("aria-controls", cpePanel.id);
+            button.setAttribute("aria-expanded", "false");
+            button.addEventListener("click", () => showDetail(item.id, row, button));
             row.insertCell().append(button);
             for (const key of ["status", "serial_number", "type", "model", "vendor"]) {
                 row.insertCell().textContent = item[key] ?? "—";

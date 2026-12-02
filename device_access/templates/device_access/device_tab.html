@@ -27,8 +27,15 @@
   {% if can_poll and not configuration_error %}
     <div class="card mb-3" data-cpes-panel hidden>
       <div class="card-header">CPE</div>
-      <div class="card-body">
+      <div class="card-body position-relative">
         <p data-cpes-state role="status"></p>
+        <div class="position-absolute top-0 start-0 w-100 h-100 z-1 bg-body d-none"
+             data-cpes-loading aria-hidden="true">
+          <div class="d-flex h-100 align-items-center justify-content-center gap-2 p-2">
+            <span class="spinner-border spinner-border-sm text-primary"></span>
+            <span>Загружаем список CPE…</span>
+          </div>
+        </div>
         <div class="table-responsive">
           <table class="table" data-cpes-table hidden>
             <thead><tr><th>ID</th><th>Статус</th><th>Серийный номер</th><th>Тип</th><th>Модель</th><th>Вендор</th></tr></thead>
@@ -37,13 +44,25 @@
         </div>
       </div>
     </div>
-    <div class="card" data-cpe-panel hidden>
-      <div class="card-header" data-cpe-title>Детали CPE</div>
-      <div class="card-body">
+    <aside class="offcanvas offcanvas-end" id="device-access-cpe-panel" data-cpe-panel
+           aria-labelledby="device-access-cpe-title" hidden>
+      <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5" id="device-access-cpe-title" data-cpe-title>Детали CPE</h2>
+        <button type="button" class="btn btn-outline-secondary" data-cpe-close>Закрыть</button>
+      </div>
+      <div class="offcanvas-body position-relative">
+        <button type="button" class="btn btn-outline-primary mb-2" data-cpe-refresh>Обновить</button>
         <p data-cpe-state role="status"></p>
+        <div class="position-absolute top-0 start-0 w-100 h-100 z-1 bg-body d-none"
+             data-cpe-loading aria-hidden="true">
+          <div class="d-flex h-100 align-items-center justify-content-center gap-2 p-2">
+            <span class="spinner-border spinner-border-sm text-primary"></span>
+            <span>Загружаем детали CPE…</span>
+          </div>
+        </div>
         <dl data-cpe-fields class="mb-0"></dl>
       </div>
-    </div>
+    </aside>
   {% endif %}
 </div>
 {% if can_poll and not configuration_error %}
