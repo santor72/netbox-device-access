@@ -58,6 +58,28 @@ test("refresh replaces ports on success and keeps them on timeout", async () => 
     }
 });
 
+test("refresh populates the native port dropdown and preserves the selected port", async () => {
+    const { dom, find, port, choose, pending } = setup();
+    try {
+        assert.equal(port.classList.contains("no-ts"), true);
+        choose("gpon-olt_1/2/7");
+        find("refresh").click();
+        const ports = Array.from({ length: 16 }, (_, index) => {
+            const id = `gpon-olt_1/2/${index + 1}`;
+            return { id, name: id };
+        });
+        await pending[0].reply({ observed_at: timestamp, ports });
+        assert.deepEqual(Array.from(port.options, (option) => option.value), ["", ...ports.map((item) => item.id)]);
+        assert.equal(port.value, "gpon-olt_1/2/7");
+        choose("gpon-olt_1/2/16");
+        assert.equal(find("list").disabled, false);
+        find("list").click();
+        assert.equal(pending[1].url.searchParams.get("port"), "gpon-olt_1/2/16");
+    } finally {
+        dom.window.close();
+    }
+});
+
 test("selection changes discard late CPE lists and details", async () => {
     const { dom, find, port, choose, pending } = setup();
     try {

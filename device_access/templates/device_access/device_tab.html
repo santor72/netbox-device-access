@@ -11,7 +11,7 @@
   <div class="card mb-3">
     <div class="card-body">
       <label class="form-label" for="device-access-port">Порт</label>
-      <select class="form-select mb-2" id="device-access-port">
+      <select class="form-select mb-2 no-ts" id="device-access-port">
         <option value="">Выберите порт</option>
         {% for port in ports %}<option value="{{ port.id }}">{{ port.name }}</option>{% endfor %}
       </select>
