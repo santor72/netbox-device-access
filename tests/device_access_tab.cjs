@@ -136,25 +136,25 @@ test("clicking a CPE shows a summary under the row and full details in the side 
             observed_at: timestamp,
             cpe: {
                 id: "9", status: "online", status_raw: "Online", serial_number: "ZTEGC1025054",
-                type: null, model: null, vendor: null, last_offline_at: null,
-                last_offline_raw: "2026-10-16 16:11:55", last_offline_reason: "unknown",
-                last_offline_reason_raw: "LOSi", distance_m: 2482, olt_rx_dbm: -26.271,
-                onu_rx_dbm: -24.68, onu_tx_dbm: null,
+                type: null, model: null, vendor: null, last_offline_at: "2026-10-16T16:11:55+03:00",
+                last_offline_raw: "2026-10-16 16:11:55", last_offline_reason: "power_loss",
+                last_offline_reason_raw: "PowerOff", distance_m: 2482, olt_rx_dbm: -26.271,
+                onu_rx_dbm: -24.68, onu_tx_dbm: 2.4,
             },
         });
 
         const summary = button.closest("tr").nextElementSibling;
         assert.equal(summary.cells[0].colSpan, 6);
         assert.match(summary.textContent, /online.*ZTEGC1025054.*-26\.271.*-24\.68/);
-        assert.doesNotMatch(summary.textContent, /2482/);
+        assert.doesNotMatch(summary.textContent, /2482|Передача ONU/);
         assert.equal(find("cpe-refresh").disabled, false);
         assert.equal(find("cpe-loading").classList.contains("d-none"), true);
         const values = Array.from(find("cpe-fields").querySelectorAll("dd"), (field) => field.textContent);
         assert.equal(find("cpe-title").textContent, "CPE 9");
         assert.match(find("cpe-state").textContent, new RegExp(timestamp));
         assert.deepEqual(values, [
-            "online", "Online", "ZTEGC1025054", "—", "—", "—", "—", "2026-10-16 16:11:55",
-            "unknown", "LOSi", "2482", "-26.271", "-24.68", "—",
+            "online", "Online", "ZTEGC1025054", "—", "—", "—", "2026-10-16 16:11:55",
+            "PowerOff", "2482", "-26.271", "-24.68",
         ]);
     } finally {
         dom.window.close();
@@ -172,7 +172,7 @@ test("reopening details uses the page cache and refresh updates both views", asy
         first.click();
         assert.equal(pending.length, 2);
         await pending[1].reply({ observed_at: timestamp, cpe: { status: "online" } });
-        assert.equal(find("cpe-close").textContent, "Закрыть");
+        assert.equal(find("cpe-close").getAttribute("aria-label"), "Закрыть детали CPE");
         find("cpe-close").click();
         assert.equal(find("cpe-panel").hidden, true);
         assert.match(first.closest("tr").nextElementSibling.textContent, /online/);

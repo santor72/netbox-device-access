@@ -97,17 +97,14 @@ const details = {
     type: "Тип",
     model: "Модель",
     vendor: "Вендор",
-    last_offline_at: "Последнее отключение",
-    last_offline_raw: "Исходное время отключения",
-    last_offline_reason: "Причина отключения",
-    last_offline_reason_raw: "Исходная причина",
+    last_offline_raw: "Последнее отключение",
+    last_offline_reason_raw: "Причина отключения",
     distance_m: "Расстояние, м",
     olt_rx_dbm: "Приём на OLT, дБм",
     onu_rx_dbm: "Приём на ONU, дБм",
-    onu_tx_dbm: "Передача ONU, дБм",
 };
 
-const summaryKeys = ["status", "serial_number", "olt_rx_dbm", "onu_rx_dbm", "onu_tx_dbm"];
+const summaryKeys = ["status", "serial_number", "olt_rx_dbm", "onu_rx_dbm"];
 
 function renderDetail(selection, result) {
     selection.summaryCell.textContent = summaryKeys
