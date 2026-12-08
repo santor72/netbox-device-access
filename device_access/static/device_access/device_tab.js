@@ -27,7 +27,7 @@ function showState(operation, message, error = false) {
 }
 
 function source(result) {
-    return `Источник: oltsnmp · время наблюдения: ${result.observed_at}`;
+    return `Источник: ${root.dataset.adapterLabel} · время наблюдения: ${result.observed_at}`;
 }
 
 async function load(operation, url, params, apply) {

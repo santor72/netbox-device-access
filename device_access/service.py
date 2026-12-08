@@ -80,8 +80,7 @@ def adapter_for(device):
     return ADAPTERS[mapping.adapter](settings.PLUGINS_CONFIG["device_access"])
 
 
-def initial_ports(device):
-    adapter = adapter_for(device)
+def initial_ports(device, adapter):
     interfaces = (
         Interface.objects.filter(device=device)
         .exclude(

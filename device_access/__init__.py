@@ -2,6 +2,8 @@ from typing import ClassVar
 
 from netbox.plugins import PluginConfig
 
+from .adapters import OLT_MAN_TIMEOUT
+
 
 class DeviceAccessConfig(PluginConfig):
     name = "device_access"
@@ -14,6 +16,9 @@ class DeviceAccessConfig(PluginConfig):
     default_settings: ClassVar = {
         "oltsnmp_url": None,
         "oltsnmp_timeout": 10,
+        "olt_man_url": None,
+        "olt_man_api_key": None,
+        "olt_man_timeout": OLT_MAN_TIMEOUT,
     }
 
     def ready(self):

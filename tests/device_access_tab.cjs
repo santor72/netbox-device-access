@@ -8,6 +8,7 @@ const plugin = path.join(__dirname, "../device_access");
 const script = fs.readFileSync(path.join(plugin, "static/device_access/device_tab.js"), "utf8");
 const template = fs.readFileSync(path.join(plugin, "templates/device_access/device_tab.html"), "utf8");
 const html = template
+    .replace("{{ adapter_label }}", "ZTE GPON / OLT Manager")
     .replace(/{% url .*?object.pk '(\w+)' %}/g, "/plugins/device-access/devices/1/$1/")
     .replace(/{% if configuration_error %}.*?{% endif %}/g, "")
     .replace(/{% if not can_poll %}.*?{% endif %}/g, "")
@@ -53,6 +54,7 @@ test("refresh replaces ports on success and keeps them on timeout", async () => 
         assert.equal(port.options.length, 1);
         assert.equal(find("port-empty").hidden, false);
         assert.match(find("port-source").textContent, new RegExp(timestamp));
+        assert.match(find("port-source").textContent, /OLT Manager/);
     } finally {
         dom.window.close();
     }

@@ -1,24 +1,42 @@
 """Run with NetBox's manage.py test device_access_netbox."""
 
 import json
+import logging
+from copy import deepcopy
 from pathlib import Path
 from unittest import skipUnless
 from unittest.mock import Mock, patch
 
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
-from device_access.models import DeviceTypeAdapter
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.urls import reverse
 from ipam.models import IPAddress
+from requests import Timeout
 from rest_framework.test import APIClient
 from users.models import ObjectPermission, Token, User
+
+from device_access.models import DeviceTypeAdapter
 
 FIXTURES = json.loads(
     (Path(__file__).parent / "fixtures/device_access/oltsnmp.json").read_text()
 )
 API = "/api/plugins/device-access/"
+OLT_MAN_FIXTURES = json.loads(
+    (Path(__file__).parent / "fixtures/device_access/olt_man.json").read_text()
+)
+OBSERVED = "2026-12-08T11:00:00Z"
+
+
+def olt_man_response(data=None, *, status=200, observed=OBSERVED, body=None):
+    return Mock(
+        status_code=status,
+        json=Mock(
+            return_value=body if body is not None else {"ok": True, "data": data}
+        ),
+        headers={"X-Observed-At": observed} if observed is not None else {},
+    )
 
 
 class DeviceAccessTest(TestCase):
@@ -356,9 +374,336 @@ class DeviceAccessTest(TestCase):
         )
         self.assertRedirects(
             self.client.post(
-                edit, {"device_type": replacement.pk, "adapter": "zte_oltsnmp"}
+                edit, {"device_type": replacement.pk, "adapter": "olt_man"}
             ),
             detail,
         )
         self.mapping.refresh_from_db()
         self.assertEqual(self.mapping.device_type_id, replacement.pk)
+        self.assertEqual(self.mapping.adapter, "olt_man")
+
+    def use_olt_man(self):
+        DeviceTypeAdapter.objects.filter(pk=self.mapping.pk).update(adapter="olt_man")
+        config = patch.dict(
+            "device_access.service.settings.PLUGINS_CONFIG",
+            {
+                "device_access": {
+                    "olt_man_url": "https://olt.example.test/api/v1/",
+                    "olt_man_api_key": "test-key-not-for-clients",
+                    "olt_man_timeout": 90,
+                }
+            },
+        )
+        config.start()
+        self.addCleanup(config.stop)
+
+    def serve_olt_man(self, fixture, *, ip=None, payload=None, **options):
+        lookup = OLT_MAN_FIXTURES["lookup"]
+        if ip is not None:
+            lookup = dict(lookup, ip=ip)
+        if payload is None:
+            payload = OLT_MAN_FIXTURES[fixture]
+        self.transport.side_effect = [
+            olt_man_response(lookup, observed=None),
+            olt_man_response(payload, **options),
+        ]
+
+    def test_olt_man_ports_both_selectors_and_tab_permissions(self):
+        self.use_olt_man()
+        tab = reverse("dcim:device_device_access", args=[self.device.pk])
+        endpoint = reverse(
+            "plugins:device_access:device_poll", args=[self.device.pk, "ports"]
+        )
+        self.client.force_login(self.viewer)
+        page = self.client.get(tab)
+        self.assertContains(page, 'data-adapter-label="ZTE GPON / OLT Manager"')
+        self.assertContains(page, "gpon-olt_1/2/7")
+        self.assertNotContains(page, "Обновить порты")
+        self.assertNotContains(page, "test-key-not-for-clients")
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        self.assertEqual(self.api("ports", name="Hidden").status_code, 404)
+        self.transport.assert_not_called()
+
+        self.client.force_login(self.operator)
+        for endpoint_call, lookup_ip in (
+            (lambda: self.api("ports", name="OLT"), "192.0.2.9"),
+            (lambda: self.api("ports", ip="192.0.2.9"), "192.0.2.9"),
+            (lambda: self.api("ports", ip="2001:0db8::9"), "2001:db8::9"),
+            (lambda: self.client.get(endpoint, {"refresh": "true"}), "192.0.2.9"),
+        ):
+            self.transport.reset_mock()
+            returned_ip = "2001:0db8:0:0:0:0:0:9" if ":" in lookup_ip else lookup_ip
+            self.serve_olt_man("ports", ip=returned_ip)
+            response = endpoint_call()
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(
+                response.json(),
+                {"observed_at": OBSERVED, "ports": OLT_MAN_FIXTURES["ports"]["ports"]},
+            )
+            self.assertEqual(self.transport.call_count, 2)
+            lookup, poll = self.transport.call_args_list
+            self.assertEqual(
+                lookup.args, ("https://olt.example.test/api/v1/olt/lookup",)
+            )
+            self.assertEqual(lookup.kwargs["params"], {"ip": lookup_ip})
+            self.assertEqual(
+                poll.args,
+                (
+                    "https://olt.example.test/api/v1/olt/OLT%20%D0%A2%D0%B5%D1%81%D1%82/ports",
+                ),
+            )
+            self.assertEqual(
+                poll.kwargs,
+                {
+                    "params": {},
+                    "headers": {"X-API-Key": "test-key-not-for-clients"},
+                    "timeout": 90.0,
+                    "allow_redirects": False,
+                },
+            )
+        self.assertEqual(Interface.objects.filter(device=self.device).count(), 2)
+        if apps.is_installed("netbox_oxidized_sync"):
+            aliases = apps.get_model("netbox_oxidized_sync", "DeviceAlias").objects
+            aliases.create(device=self.device, source="manual", value="NetBox alias")
+            self.serve_olt_man("ports")
+            self.assertEqual(self.api("ports", name="NetBox alias").status_code, 200)
+
+    def test_olt_man_cpes_and_switching_to_empty_port(self):
+        self.use_olt_man()
+        self.client.force_login(self.operator)
+        endpoint = reverse(
+            "plugins:device_access:device_poll", args=[self.device.pk, "cpes"]
+        )
+        port = OLT_MAN_FIXTURES["cpes"]["port"]
+        self.serve_olt_man("cpes")
+        response = self.client.get(endpoint, {"port": port, "refresh": "true"})
+        self.assertEqual(response.status_code, 200, response.content)
+        cpes = response.json()["cpes"]
+        self.assertEqual(response.json()["observed_at"], OBSERVED)
+        self.assertEqual(
+            [
+                (cpe["id"], cpe["status"], cpe["status_raw"], cpe["serial_number"])
+                for cpe in cpes
+            ],
+            [
+                ("70", "online", "working", "TEST00000070"),
+                ("71", "offline", "DyingGasp", "TEST00000071"),
+                ("72", "unknown", "Experimental", None),
+            ],
+        )
+        self.assertTrue(
+            all(
+                cpe[field] is None
+                for cpe in cpes
+                for field in ("type", "model", "vendor")
+            )
+        )
+        self.assertEqual(self.transport.call_count, 2)
+        self.assertEqual(self.transport.call_args.kwargs["params"], {"port": port})
+        self.assertTrue(self.transport.call_args.args[0].endswith("/state"))
+        empty_port = "gpon-olt_1/2/10"
+        empty = dict(OLT_MAN_FIXTURES["cpes"], port=empty_port, states=[], count=0)
+        self.serve_olt_man("cpes", payload=empty)
+        response = self.client.get(endpoint, {"port": empty_port})
+        self.assertEqual(response.json(), {"observed_at": OBSERVED, "cpes": []})
+        empty_ports = dict(OLT_MAN_FIXTURES["ports"], ports=[], count=0)
+        self.serve_olt_man("ports", payload=empty_ports)
+        self.assertEqual(self.api("ports", name="OLT").json()["ports"], [])
+
+    def test_olt_man_details_and_history(self):
+        self.use_olt_man()
+        port = OLT_MAN_FIXTURES["cpes"]["port"]
+        self.serve_olt_man("cpe")
+        response = self.api("cpe", ip="192.0.2.9", port=port, cpe_id="70")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            response.json(),
+            {
+                "observed_at": OBSERVED,
+                "cpe": {
+                    "id": "70",
+                    "status": "online",
+                    "status_raw": "working",
+                    "serial_number": "TEST00000070",
+                    "type": "Example ONU",
+                    "model": None,
+                    "vendor": None,
+                    "distance_m": 3362.0,
+                    "last_offline_at": None,
+                    "last_offline_raw": "2026-11-30 23:04:51",
+                    "last_offline_reason": "power_loss",
+                    "last_offline_reason_raw": "DyingGasp",
+                    "olt_rx_dbm": -18.2,
+                    "onu_rx_dbm": -20.5,
+                    "onu_tx_dbm": 2.0,
+                },
+            },
+        )
+        self.assertTrue(self.transport.call_args.args[0].endswith("/onu/info"))
+        self.assertEqual(
+            self.transport.call_args.kwargs["params"],
+            {
+                "olt": "OLT Тест",
+                "onu": "gpon-onu_1/2/9:70",
+            },
+        )
+
+        details = deepcopy(OLT_MAN_FIXTURES["cpe"])
+        timestamp = "2026-11-30T23:04:51+03:00"
+        details.update(
+            info={
+                "Phase state": "LOS",
+                "ONU Distance": "2 km",
+                "Model": "Model A",
+                "Vendor": "ONU Inc",
+            },
+            history=[
+                {"OfflineTime": timestamp, "Cause": "LOS"},
+                {"OfflineTime": "2026-11-30T22:04:51+04:00", "Cause": "DyingGasp"},
+            ],
+            last_offline_at=timestamp,
+            signals={"olt_rx": 0.0, "onu_rx": "not available"},
+        )
+        self.serve_olt_man("cpe", payload=details)
+        cpe = self.api("cpe", name="OLT", port=port, cpe_id="70").json()["cpe"]
+        self.assertEqual(cpe["status"], "offline")
+        self.assertIsNone(cpe["serial_number"])
+        self.assertIsNone(cpe["distance_m"])
+        self.assertEqual(cpe["model"], "Model A")
+        self.assertEqual(cpe["vendor"], "ONU Inc")
+        self.assertEqual(cpe["olt_rx_dbm"], 0.0)
+        self.assertIsNone(cpe["onu_rx_dbm"])
+        self.assertIsNone(cpe["onu_tx_dbm"])
+        self.assertEqual(cpe["last_offline_at"], timestamp)
+        self.assertEqual(cpe["last_offline_raw"], timestamp)
+        self.assertEqual(cpe["last_offline_reason_raw"], "LOS")
+
+        details["history"].append({"OfflineTime": timestamp, "Cause": "Shutdown"})
+        self.serve_olt_man("cpe", payload=details)
+        cpe = self.api("cpe", name="OLT", port=port, cpe_id="70").json()["cpe"]
+        self.assertEqual(cpe["last_offline_at"], timestamp)
+        self.assertIsNone(cpe["last_offline_raw"])
+        self.assertIsNone(cpe["last_offline_reason_raw"])
+
+    def test_olt_man_errors_and_validation(self):
+        self.use_olt_man()
+        port = OLT_MAN_FIXTURES["cpes"]["port"]
+
+        def verify(response, status, code):
+            self.assertEqual(response.status_code, status, response.content)
+            self.assertEqual(response.json()["code"], code)
+            self.assertNotContains(
+                response, "test-key-not-for-clients", status_code=status
+            )
+
+        verify(self.api("cpes", name="OLT", port="epon-olt_1/2/9"), 400, "invalid_port")
+        verify(
+            self.api("cpe", name="OLT", port=port, cpe_id="70:71"),
+            400,
+            "invalid_cpe_id",
+        )
+        self.transport.assert_not_called()
+        for status, code in ((404, "olt_not_found"), (409, "ambiguous_olt")):
+            with self.subTest(lookup_status=status):
+                self.transport.reset_mock()
+                self.transport.side_effect = [olt_man_response(status=status)]
+                verify(self.api("ports", name="OLT"), status, code)
+                self.transport.assert_called_once()
+
+        self.serve_olt_man("ports", ip="192.0.2.10")
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        self.serve_olt_man("ports", observed=None)
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        self.serve_olt_man("ports", observed="2026-12-08T11:00:00")
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        wrong_olt = dict(OLT_MAN_FIXTURES["ports"], olt="Different OLT")
+        self.serve_olt_man("ports", payload=wrong_olt)
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        duplicate = [OLT_MAN_FIXTURES["ports"]["ports"][0]] * 2
+        self.serve_olt_man(
+            "ports", payload=dict(OLT_MAN_FIXTURES["ports"], ports=duplicate)
+        )
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        repeated_ifindex = deepcopy(OLT_MAN_FIXTURES["ports"])
+        repeated_ifindex["ports"][1]["ifindex"] = repeated_ifindex["ports"][0][
+            "ifindex"
+        ]
+        self.serve_olt_man("ports", payload=repeated_ifindex)
+        verify(self.api("ports", name="OLT"), 502, "invalid_executor_response")
+        wrong_port = dict(OLT_MAN_FIXTURES["cpes"], port="gpon-olt_1/2/10")
+        self.serve_olt_man("cpes", payload=wrong_port)
+        verify(
+            self.api("cpes", name="OLT", port=port), 502, "invalid_executor_response"
+        )
+        wrong_onu = dict(
+            OLT_MAN_FIXTURES["cpes"], states=[{"onu_addr": "gpon-onu_1/2/10:70"}]
+        )
+        self.serve_olt_man("cpes", payload=wrong_onu)
+        verify(
+            self.api("cpes", name="OLT", port=port), 502, "invalid_executor_response"
+        )
+        wrong_detail = dict(OLT_MAN_FIXTURES["cpe"], onu="gpon-onu_1/2/9:71")
+        self.serve_olt_man("cpe", payload=wrong_detail)
+        verify(
+            self.api("cpe", name="OLT", port=port, cpe_id="70"),
+            502,
+            "invalid_executor_response",
+        )
+
+        for upstream, status, code in (
+            (olt_man_response(status=401), 502, "executor_error"),
+            (olt_man_response(status=403), 502, "executor_error"),
+            (olt_man_response(status=502), 502, "executor_error"),
+            (olt_man_response(status=503), 502, "executor_error"),
+            (olt_man_response(status=504), 504, "executor_timeout"),
+            (Timeout("test-key-not-for-clients"), 504, "executor_timeout"),
+            (
+                olt_man_response(
+                    body={"ok": False, "error": "test-key-not-for-clients"}
+                ),
+                502,
+                "executor_error",
+            ),
+            (
+                olt_man_response(
+                    status=404,
+                    body={
+                        "ok": False,
+                        "error": "OLT error: %Error 20202: Invalid input detected at '^' marker.Invalid parameter",
+                    },
+                ),
+                502,
+                "executor_error",
+            ),
+            (
+                olt_man_response(
+                    status=404,
+                    body={
+                        "ok": False,
+                        "error": "OLT error: %Error 100: ONU does not exist.",
+                    },
+                ),
+                404,
+                "cpe_not_found",
+            ),
+        ):
+            self.transport.side_effect = [
+                olt_man_response(OLT_MAN_FIXTURES["lookup"]),
+                upstream,
+            ]
+            request_logger = logging.getLogger("django.request")
+            with (
+                patch.object(request_logger, "disabled", False),
+                self.assertLogs(request_logger, "WARNING") as logs,
+            ):
+                verify(
+                    self.api("cpe", name="OLT", port=port, cpe_id="70"), status, code
+                )
+            self.assertNotIn("test-key-not-for-clients", "\n".join(logs.output))
+
+        with patch.dict(
+            "device_access.service.settings.PLUGINS_CONFIG", {"device_access": {}}
+        ):
+            self.transport.reset_mock()
+            verify(self.api("ports", name="OLT"), 409, "executor_not_configured")
+            self.transport.assert_not_called()

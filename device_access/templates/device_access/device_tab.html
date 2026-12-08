@@ -3,6 +3,7 @@
 
 {% block content %}
 <div id="device-access"
+     data-adapter-label="{{ adapter_label }}"
      data-ports-url="{% url 'plugins:device_access:device_poll' object.pk 'ports' %}"
      data-cpes-url="{% url 'plugins:device_access:device_poll' object.pk 'cpes' %}"
      data-cpe-url="{% url 'plugins:device_access:device_poll' object.pk 'cpe' %}">

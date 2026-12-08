@@ -81,12 +81,16 @@ def schema(operation, payload):
             ),
             400: OpenApiResponse(ErrorSerializer, "Неверные параметры"),
             403: OpenApiResponse(ErrorSerializer, "Нет права опроса"),
-            404: OpenApiResponse(ErrorSerializer, "Устройство или CPE не найдены"),
+            404: OpenApiResponse(
+                ErrorSerializer, "Устройство, OLT в сервисе опроса или CPE не найдены"
+            ),
             409: OpenApiResponse(
                 ErrorSerializer, "Неоднозначный селектор или отсутствует настройка"
             ),
-            502: OpenApiResponse(ErrorSerializer, "Ошибка oltsnmp"),
-            504: OpenApiResponse(ErrorSerializer, "Таймаут oltsnmp"),
+            502: OpenApiResponse(ErrorSerializer, "Ошибка сервиса опроса оборудования"),
+            504: OpenApiResponse(
+                ErrorSerializer, "Таймаут сервиса опроса оборудования"
+            ),
         },
     )
 

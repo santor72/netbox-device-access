@@ -1,0 +1,44 @@
+{
+  "lookup": {
+    "olt": "OLT Тест",
+    "ip": "192.0.2.9"
+  },
+  "ports": {
+    "olt": "OLT Тест",
+    "count": 2,
+    "ports": [
+      {"id": "gpon-olt_1/2/9", "name": "gpon-olt_1/2/9", "ifindex": 268503040},
+      {"id": "gpon-olt_1/2/10", "name": "gpon-olt_1/2/10", "ifindex": 268503296}
+    ]
+  },
+  "cpes": {
+    "olt": "OLT Тест",
+    "port": "gpon-olt_1/2/9",
+    "count": 3,
+    "states": [
+      {"onu_addr": "gpon-onu_1/2/9:70", "idx": "1/2/9:70", "sn": "TEST00000070", "phase": "working"},
+      {"onu_addr": "gpon-onu_1/2/9:71", "idx": "1/2/9:71", "sn": "TEST00000071", "phase": "DyingGasp", "omcc": "disable"},
+      {"onu_addr": "gpon-onu_1/2/9:72", "idx": "1/2/9:72", "sn": "", "phase": "Experimental"}
+    ]
+  },
+  "cpe": {
+    "olt": "OLT Тест",
+    "onu": "gpon-onu_1/2/9:70",
+    "info": {
+      "Phase state": "working",
+      "Serial number": "TEST00000070",
+      "Name": "Subscriber label",
+      "Password": "olt-cli-password",
+      "Type": "Example ONU",
+      "ONU Distance": "3362m"
+    },
+    "history": [
+      {"OfflineTime": "2026-11-30 23:04:51", "Cause": "DyingGasp"},
+      {"OfflineTime": "2026-11-30 22:00:00", "Cause": "LOS"},
+      {"OfflineTime": "0000-00-00 00:00:00", "Cause": "Online"}
+    ],
+    "last_offline_at": null,
+    "signals": {"olt_rx": -18.2, "onu_tx": 2.0, "onu_rx": -20.5, "dn_atten": 23.5},
+    "macs": [{"mac": "0200.0000.0001", "vlan": "1401", "vendor": "Router Inc"}]
+  }
+}

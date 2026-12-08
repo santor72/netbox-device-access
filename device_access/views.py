@@ -5,7 +5,7 @@ from utilities.views import ViewTab, register_model_view
 from .errors import AccessError
 from .forms import DeviceTypeAdapterForm
 from .models import DeviceTypeAdapter
-from .service import can_poll, initial_ports
+from .service import adapter_for, can_poll, initial_ports
 from .tables import DeviceTypeAdapterTable
 
 
@@ -19,7 +19,9 @@ class DeviceAccessTab(generic.ObjectView):
     def get_extra_context(self, request, instance):
         context = {"can_poll": can_poll(request.user, instance), "ports": []}
         try:
-            context["ports"] = initial_ports(instance)
+            adapter = adapter_for(instance)
+            context["ports"] = initial_ports(instance, adapter)
+            context["adapter_label"] = adapter.label
         except AccessError as exc:
             context["configuration_error"] = str(exc)
         return context
