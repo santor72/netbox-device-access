@@ -27,7 +27,11 @@ python manage.py migrate
 python manage.py collectstatic --no-input
 ```
 
-В меню плагинов откройте «Соответствия моделей и адаптеров». Выберите DeviceType с нужным производителем и назначьте `zte_oltsnmp` или `olt_man`.
+В меню плагинов откройте «Соответствия моделей и адаптеров». Выберите DeviceType с нужным производителем и назначьте адаптер.
+
+- Для C300 через oltsnmp выберите «ZTE C300 / oltsnmp» (`zte300_oltsnmp`). Этот адаптер передаёт `vendor=zte300` в запросах портов, списка и деталей ONU. В oltsnmp профиль доступен начиная с коммита `22e5eac`.
+- Для остальных имеющихся назначений oltsnmp используется «ZTE / oltsnmp» (`zte_oltsnmp`).
+- Для OLT Manager выберите «ZTE GPON / OLT Manager» (`olt_man`).
 
 ### Настройка OLT Manager для ZTE GPON
 

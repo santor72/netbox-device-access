@@ -188,6 +188,25 @@ class DeviceAccessTest(TestCase):
         self.transport.return_value.headers = {}
         self.assertEqual(self.api("cpes", name="OLT", port=port).status_code, 502)
 
+    def test_c300_oltsnmp_profile_on_all_operations(self):
+        self.mapping.adapter = "zte300_oltsnmp"
+        self.mapping.save()
+        port = "gpon-olt_1/2/7"
+        for operation, route, query, upstream in (
+            ("ports", "ports", {}, {}),
+            ("cpes", "onus-new", {"port": port}, {"port": port}),
+            ("cpe", "onup", {"port": port, "cpe_id": "2"}, {"port": port, "onu_id": "2"}),
+        ):
+            with self.subTest(operation=operation):
+                self.fixture(operation)
+                response = self.api(operation, name="OLT", refresh="true", **query)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertTrue(self.transport.call_args.args[0].endswith(f"/{route}"))
+                self.assertEqual(
+                    self.transport.call_args.kwargs["params"],
+                    {"olt_ip": "192.0.2.9", "vendor": "zte300", "nocache": "true", **upstream},
+                )
+
     def test_missing_fields_and_legacy_errors(self):
         port = "gpon-olt_1/2/7"
         self.fixture("cpe")
@@ -350,7 +369,7 @@ class DeviceAccessTest(TestCase):
             "plugins:device_access:devicetypeadapter_edit", args=[self.mapping.pk]
         )
         self.assertContains(self.client.get(listing), "C320")
-        self.assertEqual(self.client.get(add).status_code, 200)
+        self.assertContains(self.client.get(add), "ZTE C300 / oltsnmp")
         self.assertContains(self.client.get(edit), "ZTE / C320")
         detail = reverse(
             "plugins:device_access:devicetypeadapter", args=[self.mapping.pk]

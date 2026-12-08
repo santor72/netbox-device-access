@@ -91,6 +91,7 @@ def unique_items(rows, convert):
 
 class ZTEOltsnmp:
     label = "ZTE / oltsnmp"
+    vendor_profile: ClassVar[str | None] = None
 
     def __init__(self, config):
         self.config = config
@@ -125,6 +126,8 @@ class ZTEOltsnmp:
                 409, "executor_not_configured", "Настройте URL и таймаут oltsnmp."
             ) from None
         params["olt_ip"] = device.address
+        if self.vendor_profile is not None:
+            params["vendor"] = self.vendor_profile
         if refresh:
             params["nocache"] = "true"
         try:
@@ -590,4 +593,13 @@ class OltMan:
         return self._poll("cpe", device, "onu/info", convert, onu=address)
 
 
-ADAPTERS: dict[str, type[Adapter]] = {"zte_oltsnmp": ZTEOltsnmp, "olt_man": OltMan}
+class ZTEC300Oltsnmp(ZTEOltsnmp):
+    label = "ZTE C300 / oltsnmp"
+    vendor_profile = "zte300"
+
+
+ADAPTERS: dict[str, type[Adapter]] = {
+    "zte_oltsnmp": ZTEOltsnmp,
+    "olt_man": OltMan,
+    "zte300_oltsnmp": ZTEC300Oltsnmp,
+}
